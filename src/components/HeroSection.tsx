@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {
   ArrowRight,
   ChevronLeft,
@@ -21,22 +21,47 @@ interface HeroSectionProps {
   placeData: VerifiedPlaceData;
 }
 
+interface SlideState {
+  current: number;
+  previous: number | null;
+  direction: 1 | -1;
+}
+
 export function HeroSection({placeData}: HeroSectionProps) {
   const shouldReduceMotion = useReducedMotion();
-  const [slideIndex, setSlideIndex] = useState(0);
+  const [slideState, setSlideState] = useState<SlideState>({
+    current: 0,
+    previous: null,
+    direction: 1,
+  });
   const [isPaused, setIsPaused] = useState(false);
 
   const {isOpenNow, statusText} = getLondonOpenStatus();
 
+  const advanceSlide = useCallback((nextIndex: number, dir: 1 | -1 = 1) => {
+    setSlideState((prev) => {
+      if (prev.current === nextIndex) return prev;
+      return {
+        current: nextIndex,
+        previous: prev.current,
+        direction: dir,
+      };
+    });
+  }, []);
+
   useEffect(() => {
     if (shouldReduceMotion || isPaused) return;
     const timer = window.setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % GALLERY_ITEMS.length);
+      setSlideState((prev) => ({
+        current: (prev.current + 1) % GALLERY_ITEMS.length,
+        previous: prev.current,
+        direction: 1,
+      }));
     }, 5200);
     return () => window.clearInterval(timer);
   }, [shouldReduceMotion, isPaused]);
 
-  const currentSlide = GALLERY_ITEMS[slideIndex];
+  const currentSlide = GALLERY_ITEMS[slideState.current];
 
   const ratingValue =
     placeData.rating !== null
@@ -49,55 +74,90 @@ export function HeroSection({placeData}: HeroSectionProps) {
       : 'Reported across Google & delivery platforms';
 
   const handlePrev = () => {
-    setSlideIndex(
-      (prev) => (prev - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length
-    );
+    const target =
+      (slideState.current - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length;
+    advanceSlide(target, -1);
   };
 
   const handleNext = () => {
-    setSlideIndex((prev) => (prev + 1) % GALLERY_ITEMS.length);
+    const target = (slideState.current + 1) % GALLERY_ITEMS.length;
+    advanceSlide(target, 1);
   };
 
   return (
     <section id="top" className="relative">
-      {/* Full-bleed background slideshow with overlaid text & vanish scrim */}
+      {/* Full-bleed background slideshow with pre-decoded stacked layers */}
       <div
         className="relative overflow-hidden bg-[#071830] min-h-[540px] sm:min-h-[600px] lg:min-h-[660px] flex items-center"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
-        {/* Crossfading background photography */}
-        <AnimatePresence mode="sync" initial={false}>
-          <motion.div
-            key={currentSlide.id}
-            initial={
-              shouldReduceMotion ? {opacity: 0} : {opacity: 0, scale: 1.05}
-            }
-            animate={
-              shouldReduceMotion ? {opacity: 1} : {opacity: 1, scale: 1}
-            }
-            exit={{opacity: 0}}
-            transition={{duration: 1.05, ease: [0.16, 1, 0.3, 1]}}
-            className="absolute inset-0"
-          >
-            <ResilientImage
-              src={currentSlide.src}
-              alt={currentSlide.alt}
-              fallbackTitle={currentSlide.title}
-              loading="eager"
-              className="w-full h-full object-cover"
-            />
-          </motion.div>
-        </AnimatePresence>
+        {/* All slides remain mounted & eager-decoded so there is zero blank flash or background bleed */}
+        <div className="absolute inset-0" aria-hidden="true">
+          {GALLERY_ITEMS.map((item, idx) => {
+            const isCurrent = idx === slideState.current;
+            const isPrevious = idx === slideState.previous && !isCurrent;
 
-        {/* Measured vanish scrim: fades smoothly across the photo so complete text remains crisp */}
+            if (isCurrent) {
+              return (
+                <motion.div
+                  key={`${item.id}-active-${slideState.current}`}
+                  initial={
+                    slideState.previous === null || shouldReduceMotion
+                      ? {opacity: 1, scale: 1, x: '0%'}
+                      : {
+                          opacity: 0,
+                          scale: 1.07,
+                          x: slideState.direction > 0 ? '2.5%' : '-2.5%',
+                        }
+                  }
+                  animate={{opacity: 1, scale: 1, x: '0%'}}
+                  transition={{duration: 1.05, ease: [0.16, 1, 0.3, 1]}}
+                  style={{zIndex: 2}}
+                  className="absolute inset-0 will-change-transform"
+                >
+                  <ResilientImage
+                    src={item.src}
+                    alt={item.alt}
+                    fallbackTitle={item.title}
+                    loading="eager"
+                    decoding="sync"
+                    className="w-full h-full object-cover"
+                  />
+                </motion.div>
+              );
+            }
+
+            return (
+              <div
+                key={item.id}
+                style={{
+                  zIndex: isPrevious ? 1 : 0,
+                  opacity: isPrevious ? 1 : 0,
+                }}
+                className="absolute inset-0 pointer-events-none"
+              >
+                <ResilientImage
+                  src={item.src}
+                  alt={item.alt}
+                  fallbackTitle={item.title}
+                  loading="eager"
+                  decoding="sync"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Measured vanish scrim: keeps overlaid complete text crisp over every dish photo */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#061529]/90 via-[#081c38]/72 to-[#081c38]/30"
+          className="absolute inset-0 z-[3] bg-gradient-to-r from-[#061529]/90 via-[#081c38]/70 to-[#081c38]/28"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#061529]/85 via-transparent to-[#061529]/35"
+          className="absolute inset-0 z-[3] bg-gradient-to-t from-[#061529]/85 via-transparent to-[#061529]/30"
         />
 
         {/* Hero foreground content */}
@@ -190,7 +250,8 @@ export function HeroSection({placeData}: HeroSectionProps) {
                     transition={{duration: 0.35, ease: [0.16, 1, 0.3, 1]}}
                     className="text-xs sm:text-sm text-sky-100/90 font-medium"
                   >
-                    Now showing: <strong className="text-white">{currentSlide.title}</strong>
+                    Now showing:{' '}
+                    <strong className="text-white">{currentSlide.title}</strong>
                   </motion.p>
                 </AnimatePresence>
               </div>
@@ -204,17 +265,26 @@ export function HeroSection({placeData}: HeroSectionProps) {
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
-                <div className="flex items-center gap-1.5 px-1" role="tablist" aria-label="Hero photo slides">
+                <div
+                  className="flex items-center gap-1.5 px-1"
+                  role="tablist"
+                  aria-label="Hero photo slides"
+                >
                   {GALLERY_ITEMS.map((item, idx) => (
                     <button
                       key={item.id}
                       type="button"
                       role="tab"
-                      aria-selected={idx === slideIndex}
+                      aria-selected={idx === slideState.current}
                       aria-label={`Show ${item.title}`}
-                      onClick={() => setSlideIndex(idx)}
+                      onClick={() =>
+                        advanceSlide(
+                          idx,
+                          idx >= slideState.current ? 1 : -1
+                        )
+                      }
                       className={`h-1.5 rounded-full transition-all ${
-                        idx === slideIndex
+                        idx === slideState.current
                           ? 'w-6 bg-white'
                           : 'w-2 bg-white/40 hover:bg-white/70'
                       }`}

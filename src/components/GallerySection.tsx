@@ -8,13 +8,25 @@ import {ResilientImage} from './ResilientImage';
 export function GallerySection() {
   const shouldReduceMotion = useReducedMotion();
   const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [prevFeaturedIndex, setPrevFeaturedIndex] = useState<number | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+
+  const selectFeatured = (nextIndex: number) => {
+    setFeaturedIndex((current) => {
+      if (current === nextIndex) return current;
+      setPrevFeaturedIndex(current);
+      return nextIndex;
+    });
+  };
 
   useEffect(() => {
     if (shouldReduceMotion || !isAutoPlaying || lightboxIndex !== null) return;
     const interval = window.setInterval(() => {
-      setFeaturedIndex((prev) => (prev + 1) % GALLERY_ITEMS.length);
+      setFeaturedIndex((current) => {
+        setPrevFeaturedIndex(current);
+        return (current + 1) % GALLERY_ITEMS.length;
+      });
     }, 4800);
     return () => window.clearInterval(interval);
   }, [shouldReduceMotion, isAutoPlaying, lightboxIndex]);
@@ -74,9 +86,9 @@ export function GallerySection() {
               type="button"
               onClick={() => {
                 setIsAutoPlaying(false);
-                setFeaturedIndex(
-                  (prev) =>
-                    (prev - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length
+                selectFeatured(
+                  (featuredIndex - 1 + GALLERY_ITEMS.length) %
+                    GALLERY_ITEMS.length
                 );
               }}
               aria-label="Previous featured dish"
@@ -88,7 +100,7 @@ export function GallerySection() {
               type="button"
               onClick={() => {
                 setIsAutoPlaying(false);
-                setFeaturedIndex((prev) => (prev + 1) % GALLERY_ITEMS.length);
+                selectFeatured((featuredIndex + 1) % GALLERY_ITEMS.length);
               }}
               aria-label="Next featured dish"
               className="w-11 h-11 rounded-lg bg-white/90 border border-slate-200 hover:border-[#0f4c81] text-[#081c38] flex items-center justify-center transition-colors"
@@ -106,33 +118,62 @@ export function GallerySection() {
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
             <div className="lg:col-span-8 relative aspect-[16/10] lg:min-h-[420px] overflow-hidden bg-[#081c38]">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={featuredItem.id}
-                  initial={
-                    shouldReduceMotion ? {opacity: 0} : {opacity: 0, scale: 1.04}
-                  }
-                  animate={
-                    shouldReduceMotion ? {opacity: 1} : {opacity: 1, scale: 1}
-                  }
-                  exit={shouldReduceMotion ? {opacity: 0} : {opacity: 0}}
-                  transition={{duration: 0.5, ease: [0.16, 1, 0.3, 1]}}
-                  className="absolute inset-0"
-                >
-                  <ResilientImage
-                    src={featuredItem.src}
-                    alt={featuredItem.alt}
-                    fallbackTitle={featuredItem.title}
-                    className="w-full h-full object-cover"
-                  />
-                </motion.div>
-              </AnimatePresence>
+              {GALLERY_ITEMS.map((item, idx) => {
+                const isCurrent = idx === featuredIndex;
+                const isPrevious = idx === prevFeaturedIndex && !isCurrent;
+
+                if (isCurrent) {
+                  return (
+                    <motion.div
+                      key={`${item.id}-spotlight-${featuredIndex}`}
+                      initial={
+                        prevFeaturedIndex === null || shouldReduceMotion
+                          ? {opacity: 1, scale: 1}
+                          : {opacity: 0, scale: 1.05}
+                      }
+                      animate={{opacity: 1, scale: 1}}
+                      transition={{duration: 0.75, ease: [0.16, 1, 0.3, 1]}}
+                      style={{zIndex: 2}}
+                      className="absolute inset-0 will-change-transform"
+                    >
+                      <ResilientImage
+                        src={item.src}
+                        alt={item.alt}
+                        fallbackTitle={item.title}
+                        loading="eager"
+                        decoding="sync"
+                        className="w-full h-full object-cover"
+                      />
+                    </motion.div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      zIndex: isPrevious ? 1 : 0,
+                      opacity: isPrevious ? 1 : 0,
+                    }}
+                    className="absolute inset-0 pointer-events-none"
+                  >
+                    <ResilientImage
+                      src={item.src}
+                      alt={item.alt}
+                      fallbackTitle={item.title}
+                      loading="eager"
+                      decoding="sync"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                );
+              })}
 
               <button
                 type="button"
                 onClick={() => setLightboxIndex(featuredIndex)}
                 aria-label={`Open full view of ${featuredItem.title}`}
-                className="absolute top-4 right-4 min-h-[44px] px-3.5 py-2 rounded-lg bg-[#081c38]/75 hover:bg-[#081c38] text-white text-xs font-semibold backdrop-blur-sm border border-white/20 inline-flex items-center gap-1.5 transition-colors"
+                className="absolute top-4 right-4 z-10 min-h-[44px] px-3.5 py-2 rounded-lg bg-[#081c38]/75 hover:bg-[#081c38] text-white text-xs font-semibold backdrop-blur-sm border border-white/20 inline-flex items-center gap-1.5 transition-colors"
               >
                 <Expand className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Full View</span>
@@ -178,7 +219,7 @@ export function GallerySection() {
                         type="button"
                         onClick={() => {
                           setIsAutoPlaying(false);
-                          setFeaturedIndex(idx);
+                          selectFeatured(idx);
                         }}
                         aria-label={`Select ${item.title}`}
                         className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f4c81] ${

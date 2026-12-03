@@ -7,6 +7,7 @@ interface ResilientImageProps {
   className?: string;
   fallbackTitle?: string;
   loading?: 'eager' | 'lazy';
+  decoding?: 'sync' | 'async' | 'auto';
 }
 
 export function ResilientImage({
@@ -15,6 +16,7 @@ export function ResilientImage({
   className = '',
   fallbackTitle = 'Pitta Santorini',
   loading = 'lazy',
+  decoding = 'async',
 }: ResilientImageProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -36,6 +38,7 @@ export function ResilientImage({
       src={src}
       alt={alt}
       loading={loading}
+      decoding={decoding}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       className={className}
